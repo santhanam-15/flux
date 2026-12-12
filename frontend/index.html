@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flux — Media Downloader</title>
+  <link rel="stylesheet" href="assets/css/themes.css" />
+  <link rel="stylesheet" href="assets/css/layout.css" />
+  <link rel="stylesheet" href="assets/css/components.css" />
+  <link rel="stylesheet" href="assets/css/main.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div>
+        <div class="brand">
+          <div class="brand-mark">F</div>
+          <div class="brand-text">
+            <h1>Flux</h1>
+            <span>Media Downloader</span>
+          </div>
+        </div>
+        <nav class="nav-list" aria-label="Primary Navigation">
+          <button class="nav-item active" data-nav="downloads">
+            <span>Downloads</span>
+            <span class="nav-badge hidden" id="nav-queue-badge">0</span>
+          </button>
+          <button class="nav-item" data-nav="playlists">
+            <span>Playlists</span>
+          </button>
+          <button class="nav-item" data-nav="library">
+            <span>Library</span>
+          </button>
+          <button class="nav-item" data-nav="convert">
+            <span>Convert</span>
+          </button>
+          <button class="nav-item" data-nav="settings">
+            <span>Settings</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="toggle-row">
+          <span class="muted" style="font-size:12px;">Theme</span>
+          <button class="btn btn-sm" id="theme-toggle-btn" title="Switch dark/light theme">Dark</button>
+        </div>
+        <div class="pill" id="sidebar-engine-pill">
+          <span class="status-dot"></span>
+          <span id="sidebar-engine-text">Checking engines...</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-content">
+      <!-- 1. DOWNLOADS -->
+      <section class="view-section active" id="view-downloads">
+        <div class="view-header">
+          <div>
+            <h2>Downloads</h2>
+            <p>Inspect a media URL, choose quality and subtitles, and queue or download immediately.</p>
+          </div>
+          <span class="pill">Ctrl + L to focus URL</span>
+        </div>
+
+        <div class="downloads-grid">
+          <div class="downloads-main">
+            <!-- URL Input -->
+            <div class="card" id="url-drop-zone">
+              <div class="card-title">
+                <span>Media URL</span>
+                <span class="muted" style="font-weight:400;font-size:11.5px;">Drop a link here or paste</span>
+              </div>
+              <div class="input-row">
+                <input
+                  type="url"
+                  id="media-url-input"
+                  class="text-input"
+                  placeholder="https://www.youtube.com/watch?v=..."
+                  autocomplete="off"
+                />
+                <button class="btn" id="paste-url-btn" type="button">Paste</button>
+                <button class="btn btn-primary" id="inspect-url-btn" type="button">Inspect link</button>
+              </div>
+            </div>
+
+            <!-- Media Preview -->
+            <div class="card" id="media-preview-card">
+              <div class="media-preview">
+                <div class="media-thumb" id="media-thumb-box">
+                  <span>No media</span>
+                </div>
+                <div class="media-meta">
+                  <h3 id="media-title">Enter a URL and click Inspect link</h3>
+                  <div class="media-meta-sub" id="media-meta-sub">
+                    <span>Source metadata will appear here</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Format & Quality Selection -->
+            <div class="card">
+              <div class="card-title">
+                <span>Format &amp; Quality</span>
+                <div class="segmented" role="tablist" aria-label="Media type">
+                  <button class="segmented-btn active" data-media-mode="video" type="button">Video</button>
+                  <button class="segmented-btn" data-media-mode="audio" type="button">Audio only</button>
+                </div>
+              </div>
+              <div class="quality-grid" id="quality-tiles-container">
+                <div class="empty-state" style="grid-column:1/-1;padding:14px;">
+                  Inspect a media link to load available formats.
+                </div>
+              </div>
+            </div>
+
+            <!-- Subtitles & Save Location -->
+            <div class="card">
+              <div class="form-grid-2">
+                <div>
+                  <div class="card-title" style="margin-bottom:8px;">
+                    <span>Subtitles</span>
+                    <select id="subtitle-mode-select" class="select-input" style="width:185px;height:28px;" title="Subtitle download mode">
+                      <option value="off">Off</option>
+                      <option value="separate">Download separately</option>
+                      <option value="embed">Download with a video</option>
+                    </select>
+                  </div>
+                  <div class="form-grid-2" id="subtitle-controls">
+                    <div>
+                      <label class="field-label" for="subtitle-lang-select">Language</label>
+                      <select id="subtitle-lang-select" class="select-input">
+                        <option value="all">All languages</option>
+                        <option value="en">English</option>
+                        <option value="ta">Tamil</option>
+                        <option value="hi">Hindi</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="field-label" for="subtitle-type-select">Subtitle type</label>
+                      <select id="subtitle-type-select" class="select-input">
+                        <option value="both">Manual + auto-generated</option>
+                        <option value="manual">Manual only</option>
+                        <option value="auto">Auto-generated only</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="muted mt-8" id="subtitle-availability-note" style="font-size:11.5px;">
+                    Subtitle availability is checked during link inspection.
+                  </div>
+                </div>
+
+                <div>
+                  <div class="card-title" style="margin-bottom:8px;">
+                    <span>Save location</span>
+                  </div>
+                  <label class="field-label" for="save-path-input">Save to</label>
+                  <div class="input-row">
+                    <input type="text" id="save-path-input" class="text-input" placeholder="Select folder..." />
+                    <button class="btn" id="browse-folder-btn" type="button">Browse</button>
+                  </div>
+                  <div class="input-row mt-12" style="justify-content:flex-end;">
+                    <button class="btn" id="add-to-queue-btn" type="button" disabled>Add to queue</button>
+                    <button class="btn btn-primary" id="download-now-btn" type="button" disabled>Download now</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Queue -->
+            <div class="card">
+              <div class="card-title">
+                <span>Download Queue</span>
+                <div class="input-row">
+                  <div class="segmented" role="tablist" aria-label="Queue filter">
+                    <button class="segmented-btn active" data-queue-filter="all" type="button">All</button>
+                    <button class="segmented-btn" data-queue-filter="active" type="button">Active</button>
+                    <button class="segmented-btn" data-queue-filter="done" type="button">Done</button>
+                  </div>
+                  <button class="btn btn-sm" id="clear-completed-btn" type="button">Clear completed</button>
+                </div>
+              </div>
+              <div class="queue-list" id="queue-list">
+                <div class="empty-state">No download jobs yet.</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right-side stats & quick settings -->
+          <aside class="downloads-aside">
+            <div class="card">
+              <div class="card-title"><span>Statistics</span></div>
+              <div class="stat-grid">
+                <div class="stat-row">
+                  <span class="muted">Download speed</span>
+                  <span class="stat-value" id="stat-total-speed">0 B/s</span>
+                </div>
+                <div class="stat-row">
+                  <span class="muted">Active downloads</span>
+                  <span class="stat-value" id="stat-active-count">0</span>
+                </div>
+                <div class="stat-row">
+                  <span class="muted">Completed</span>
+                  <span class="stat-value" id="stat-completed-count">0</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title"><span>Quick Settings</span></div>
+              <div class="stat-grid">
+                <div class="stat-row">
+                  <div>
+                    <div>Speed limit</div>
+                    <div class="muted" style="font-size:11.5px;" id="quick-speed-limit-label">Unlimited</div>
+                  </div>
+                  <button class="btn btn-sm" id="quick-change-speed-btn" type="button">Change</button>
+                </div>
+
+                <div class="stat-row">
+                  <label for="quick-parallel-select">Parallel downloads</label>
+                  <select id="quick-parallel-select" class="select-input" style="width:74px;height:28px;">
+                    <option value="1">1</option>
+                    <option value="2">2</option>
+                    <option value="3">3</option>
+                    <option value="4">4</option>
+                    <option value="5">5</option>
+                  </select>
+                </div>
+
+                <div class="stat-row">
+                  <span>Duplicate warning</span>
+                  <label class="switch">
+                    <input type="checkbox" id="quick-duplicate-toggle" checked />
+                    <span class="slider-toggle"></span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- 2. PLAYLISTS -->
+      <section class="view-section" id="view-playlists">
+        <div class="view-header">
+          <div>
+            <h2>Playlists</h2>
+            <p>Load a playlist or channel URL, choose items, and add them to the queue.</p>
+          </div>
+        </div>
+
+        <div class="card mb-12">
+          <div class="input-row">
+            <input type="url" id="playlist-url-input" class="text-input" placeholder="https://www.youtube.com/playlist?list=..." />
+            <button class="btn btn-primary" id="load-playlist-btn" type="button">Load playlist</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+              <input type="checkbox" id="playlist-select-all" />
+              <span id="playlist-summary-title">Playlist items (0)</span>
+            </label>
+            <div class="input-row">
+              <select id="playlist-quality-select" class="select-input" style="width:170px;height:30px;">
+                <option value="best">Best available (MP4)</option>
+                <option value="1080p">1080p (MP4)</option>
+                <option value="720p">720p (MP4)</option>
+                <option value="audio">Audio only (M4A/MP3)</option>
+              </select>
+              <button class="btn btn-primary btn-sm" id="queue-playlist-btn" type="button" disabled>Queue selected</button>
+            </div>
+          </div>
+          <div id="playlist-items-list">
+            <div class="empty-state">Load a playlist URL to inspect its items.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. LIBRARY -->
+      <section class="view-section" id="view-library">
+        <div class="view-header">
+          <div>
+            <h2>Library</h2>
+            <p>Completed downloads verified against local disk storage.</p>
+          </div>
+          <button class="btn" id="refresh-library-btn" type="button">Refresh</button>
+        </div>
+
+        <div class="card">
+          <div id="library-list">
+            <div class="empty-state">No completed downloads in library yet.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. CONVERT -->
+      <section class="view-section" id="view-convert">
+        <div class="view-header">
+          <div>
+            <h2>Convert</h2>
+            <p>Transcode or remux local media files using FFmpeg.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="convert-input-path">Input file</label>
+              <div class="input-row">
+                <input type="text" id="convert-input-path" class="text-input" placeholder="Select media file..." />
+                <button class="btn" id="convert-browse-btn" type="button">Browse</button>
+              </div>
+            </div>
+
+            <div>
+              <label class="field-label" for="convert-output-format">Output format</label>
+              <select id="convert-output-format" class="select-input">
+                <option value="mp4">MP4 — H.264 + AAC</option>
+                <option value="webm">WebM — VP9 + Opus</option>
+                <option value="mp3">MP3 — audio only</option>
+                <option value="m4a">M4A — audio only</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="field-label" for="convert-preset">Preset</label>
+              <select id="convert-preset" class="select-input">
+                <option value="balanced">Balanced</option>
+                <option value="high_quality">High quality</option>
+                <option value="smaller_file">Smaller file</option>
+                <option value="fast">Fast</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="field-label" for="convert-crf-slider">
+                Quality (CRF: <span id="convert-crf-value" class="mono">23</span>)
+              </label>
+              <input type="range" id="convert-crf-slider" class="range-input" min="14" max="35" value="23" />
+            </div>
+          </div>
+
+          <div class="toggle-row mt-12">
+            <span>Keep original file</span>
+            <label class="switch">
+              <input type="checkbox" id="convert-keep-original" checked />
+              <span class="slider-toggle"></span>
+            </label>
+          </div>
+
+          <div class="input-row mt-12" style="justify-content:flex-end;">
+            <button class="btn btn-danger hidden" id="convert-cancel-btn" type="button">Cancel</button>
+            <button class="btn btn-primary" id="convert-start-btn" type="button">Start conversion</button>
+          </div>
+
+          <div id="convert-progress-box" class="mt-12 hidden">
+            <div class="toggle-row mb-8">
+              <span id="convert-status-label" class="muted">Converting...</span>
+              <span id="convert-percent-label" class="mono">0%</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="convert-progress-fill" style="width:0%"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. SETTINGS -->
+      <section class="view-section" id="view-settings">
+        <div class="view-header">
+          <div>
+            <h2>Settings</h2>
+            <p>Configure network limits, enabled output formats, and system integrations.</p>
+          </div>
+        </div>
+
+        <div class="tabs-bar" role="tablist">
+          <button class="tab-btn active" data-settings-tab="network" type="button">Network</button>
+          <button class="tab-btn" data-settings-tab="formats" type="button">Output formats</button>
+          <button class="tab-btn" data-settings-tab="system" type="button">System</button>
+        </div>
+
+        <!-- Tab 1: Network -->
+        <div class="settings-panel" id="settings-tab-network">
+          <div class="card">
+            <div class="card-title"><span>Shared Bandwidth Policy</span></div>
+            <label class="field-label" for="network-profile-select">Profile</label>
+            <select id="network-profile-select" class="select-input mb-12">
+              <option value="unlimited">Unlimited</option>
+              <option value="balanced">Balanced — 5 MB/s</option>
+              <option value="background">Background — 0.5 MB/s</option>
+              <option value="custom">Custom</option>
+            </select>
+
+            <label class="field-label" for="network-speed-slider">
+              Aggregate speed limit: <span id="network-speed-value" class="mono">5.00 MB/s</span>
+            </label>
+            <input
+              type="range"
+              id="network-speed-slider"
+              class="range-input"
+              min="0.25"
+              max="50"
+              step="0.25"
+              value="5"
+            />
+            <p class="muted mt-8" style="font-size:12px;">
+              Applies collectively across all active downloads via the shared backend bandwidth coordinator.
+            </p>
+          </div>
+        </div>
+
+        <!-- Tab 2: Output formats -->
+        <div class="settings-panel hidden" id="settings-tab-formats">
+          <div class="card mb-12">
+            <div class="card-title">
+              <span>Video output targets (<span id="video-format-count">0</span>/16)</span>
+              <div class="input-row">
+                <button class="btn btn-sm" id="video-formats-all-btn" type="button">All</button>
+                <button class="btn btn-sm" id="video-formats-none-btn" type="button">None</button>
+              </div>
+            </div>
+            <div class="chip-grid" id="video-formats-grid"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>Audio output targets (<span id="audio-format-count">0</span>/10)</span>
+              <div class="input-row">
+                <button class="btn btn-sm" id="audio-formats-all-btn" type="button">All</button>
+                <button class="btn btn-sm" id="audio-formats-none-btn" type="button">None</button>
+              </div>
+            </div>
+            <div class="chip-grid" id="audio-formats-grid"></div>
+          </div>
+        </div>
+
+        <!-- Tab 3: System -->
+        <div class="settings-panel hidden" id="settings-tab-system">
+          <div class="card mb-12">
+            <div class="card-title">
+              <span>Engine Status</span>
+              <button class="btn btn-sm" id="recheck-engines-btn" type="button">Re-check</button>
+            </div>
+            <div class="stat-grid">
+              <div class="stat-row">
+                <span>Rust backend</span>
+                <span class="pill" id="engine-rust-status">Checking...</span>
+              </div>
+              <div class="stat-row">
+                <span>yt-dlp</span>
+                <span class="pill" id="engine-ytdlp-status">Checking...</span>
+              </div>
+              <div class="stat-row">
+                <span>FFmpeg</span>
+                <span class="pill" id="engine-ffmpeg-status">Checking...</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><span>Integrations</span></div>
+            <div class="stat-grid">
+              <div class="stat-row">
+                <div>
+                  <div>Clipboard monitoring</div>
+                  <div class="muted" style="font-size:11.5px;">Detect supported media URLs and ask before adding</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="clipboard-monitor-toggle" />
+                  <span class="slider-toggle"></span>
+                </label>
+              </div>
+
+              <div class="stat-row">
+                <div>
+                  <div>Browser extension (Chrome / Edge)</div>
+                  <div class="muted" style="font-size:11.5px;">Native messaging bridge</div>
+                </div>
+                <span class="pill" id="browser-ext-status">Not connected</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="assets/js/app.js"></script>
+</body>
+</html>
