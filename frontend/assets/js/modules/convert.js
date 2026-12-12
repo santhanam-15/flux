@@ -17,6 +17,9 @@ export function initConvertModule({ showToast }) {
   const statusLabel = document.getElementById('convert-status-label');
   const percentLabel = document.getElementById('convert-percent-label');
   const progressFill = document.getElementById('convert-progress-fill');
+  const errorBox = document.getElementById('convert-error-box');
+  const errorSummary = document.getElementById('convert-error-summary');
+  const errorPre = document.getElementById('convert-error-pre');
 
   crfSlider.addEventListener('input', () => {
     crfValEl.textContent = crfSlider.value;
@@ -40,9 +43,10 @@ export function initConvertModule({ showToast }) {
     startBtn.disabled = true;
     cancelBtn.classList.remove('hidden');
     progressBox.classList.remove('hidden');
+    if (errorBox) errorBox.classList.add('hidden');
     statusLabel.textContent = 'Starting FFmpeg conversion...';
     percentLabel.textContent = '0%';
-    progressFill.style.width = '0%';
+    progressFill.style.transform = 'scaleX(0)';
 
     try {
       const id = await api.convertMedia({
@@ -79,7 +83,7 @@ export function initConvertModule({ showToast }) {
     const pct = Math.max(0, Math.min(100, Number(payload?.percent || 0)));
     statusLabel.textContent = 'Converting...';
     percentLabel.textContent = `${pct.toFixed(0)}%`;
-    progressFill.style.width = `${pct}%`;
+    progressFill.style.transform = `scaleX(${pct / 100})`;
   });
 
   onBackendEvent('conversion:completed', (payload) => {
@@ -88,7 +92,7 @@ export function initConvertModule({ showToast }) {
     cancelBtn.classList.add('hidden');
     statusLabel.textContent = `Completed: ${payload?.output_path || ''}`;
     percentLabel.textContent = '100%';
-    progressFill.style.width = '100%';
+    progressFill.style.transform = 'scaleX(1)';
     showToast('Media conversion completed.', 'success');
   });
 
@@ -96,7 +100,13 @@ export function initConvertModule({ showToast }) {
     state.activeConversionId = null;
     startBtn.disabled = false;
     cancelBtn.classList.add('hidden');
-    statusLabel.textContent = `Failed: ${payload?.message || 'FFmpeg error'}`;
-    showToast(payload?.message || 'Conversion failed.', 'error');
+    const msg = payload?.message || 'FFmpeg error';
+    statusLabel.textContent = `Failed: ${String(msg).split(/\r?\n/)[0].slice(0, 100)}`;
+    if (errorBox && errorSummary && errorPre) {
+      errorSummary.textContent = String(msg).split(/\r?\n/)[0].slice(0, 120);
+      errorPre.textContent = msg;
+      errorBox.classList.remove('hidden');
+    }
+    showToast(msg, 'error');
   });
 }

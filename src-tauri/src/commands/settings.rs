@@ -6,7 +6,7 @@ use crate::core::models::{AppSettings, EngineInfo, EngineStatus, NetworkProfile}
 use crate::core::state::AppState;
 use crate::integrations::browser::is_browser_extension_connected;
 use crate::media::ffmpeg::check_ffmpeg_health;
-use crate::storage::settings as settings_store;
+use crate::storage::{library as lib_store, settings as settings_store};
 
 #[tauri::command]
 pub async fn get_settings(state: State<'_, AppState>) -> Result<AppSettings, FluxError> {
@@ -19,6 +19,7 @@ pub async fn update_settings(
     settings: AppSettings,
 ) -> Result<AppSettings, FluxError> {
     settings_store::save_settings(&state.db, &settings)?;
+    let _ = lib_store::prune_library_entries(&state.db, settings.library_history_limit.clamp(10, 1000));
     state.clipboard.set_enabled(settings.clipboard_monitoring);
     state
         .downloads
@@ -62,6 +63,7 @@ pub async fn set_bandwidth_limit(
     settings.bandwidth_limit_kbps = limit_kbps;
     settings.network_profile = profile.clone();
     settings_store::save_settings(&state.db, &settings)?;
+    let _ = lib_store::prune_library_entries(&state.db, settings.library_history_limit.clamp(10, 1000));
     state.bandwidth.set_limit(limit_kbps, profile).await;
     Ok(settings)
 }
@@ -75,6 +77,7 @@ pub async fn set_parallel_downloads(
     let mut settings = settings_store::load_settings(&state.db)?;
     settings.parallel_downloads = clamped;
     settings_store::save_settings(&state.db, &settings)?;
+    let _ = lib_store::prune_library_entries(&state.db, settings.library_history_limit.clamp(10, 1000));
     state.downloads.set_max_parallel(clamped).await;
     Ok(settings)
 }

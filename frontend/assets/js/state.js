@@ -13,7 +13,16 @@ export const state = {
   theme: 'dark',
   mediaMode: 'video', // 'video' | 'audio'
   inspectedMedia: null,
+  selectedFormatExt: null,
   selectedFormatId: null,
+  selectedFormats: {
+    video: { ext: null, id: null },
+    audio: { ext: null, id: null },
+  },
+  isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
+  offlineWaitingCount: 0,
+  downloadsPlaylist: null,
+  downloadsPlaylistSelectedIds: new Set(),
   queueFilter: 'all', // 'all' | 'active' | 'done'
   queue: [],
   playlist: null,
@@ -40,6 +49,7 @@ export const state = {
     clipboard_monitoring: false,
     enabled_video_formats: [...VIDEO_OUTPUT_TARGETS],
     enabled_audio_formats: [...AUDIO_OUTPUT_TARGETS],
+    library_history_limit: 100,
   },
 };
 

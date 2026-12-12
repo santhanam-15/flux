@@ -39,6 +39,15 @@ fn row_to_job(row: &Row) -> rusqlite::Result<DownloadJob> {
         error_message: row.get("error_message")?,
         created_at: row.get("created_at")?,
         updated_at: row.get("updated_at")?,
+        playlist_id: row.get("playlist_id").ok().flatten(),
+        playlist_title: row.get("playlist_title").ok().flatten(),
+        thumbnail_url: row.get("thumbnail_url").ok().flatten(),
+        status_detail: None,
+        attempt: 0,
+        max_attempts: 6,
+        retry_in_secs: None,
+        audio_format_id: None,
+        audio_label: None,
     })
 }
 
@@ -49,12 +58,14 @@ pub fn insert_job(db: &Database, job: &DownloadJob) -> Result<(), FluxError> {
                 id, url, media_id, title, media_mode, format_id, quality_label,
                 format_ext, estimated_size, subtitles_enabled, subtitle_language,
                 subtitle_type, save_path, output_path, file_hash, status, progress,
-                speed_bytes_per_sec, priority, error_message, created_at, updated_at
+                speed_bytes_per_sec, priority, error_message, created_at, updated_at,
+                playlist_id, playlist_title, thumbnail_url
             ) VALUES (
                 ?1, ?2, ?3, ?4, ?5, ?6, ?7,
                 ?8, ?9, ?10, ?11,
                 ?12, ?13, ?14, ?15, ?16, ?17,
-                ?18, ?19, ?20, ?21, ?22
+                ?18, ?19, ?20, ?21, ?22,
+                ?23, ?24, ?25
             )",
             params![
                 job.id,
@@ -79,6 +90,9 @@ pub fn insert_job(db: &Database, job: &DownloadJob) -> Result<(), FluxError> {
                 job.error_message,
                 job.created_at,
                 job.updated_at,
+                job.playlist_id,
+                job.playlist_title,
+                job.thumbnail_url,
             ],
         )?;
         Ok(())
@@ -218,6 +232,10 @@ mod tests {
             error_message: None,
             created_at: now.clone(),
             updated_at: now,
+            playlist_id: None,
+            playlist_title: None,
+            thumbnail_url: None,
+            status_detail: None,
         }
     }
 

@@ -9,6 +9,7 @@ pub mod names {
     pub const DOWNLOAD_QUEUED: &str = "download:queued";
     pub const DOWNLOAD_STARTED: &str = "download:started";
     pub const DOWNLOAD_PROGRESS: &str = "download:progress";
+    pub const DOWNLOAD_PROGRESS_BATCH: &str = "download:progress-batch";
     pub const DOWNLOAD_PAUSED: &str = "download:paused";
     pub const DOWNLOAD_RESUMED: &str = "download:resumed";
     pub const DOWNLOAD_PROCESSING: &str = "download:processing";
@@ -26,6 +27,7 @@ pub mod names {
     pub const CONVERSION_FAILED: &str = "conversion:failed";
 
     pub const ENGINE_STATUS: &str = "engine:status";
+    pub const NETWORK_STATUS: &str = "network:status";
     pub const CLIPBOARD_URL_DETECTED: &str = "clipboard:url-detected";
 }
 

@@ -79,7 +79,10 @@ impl Database {
                     priority INTEGER NOT NULL DEFAULT 0,
                     error_message TEXT,
                     created_at TEXT NOT NULL,
-                    updated_at TEXT NOT NULL
+                    updated_at TEXT NOT NULL,
+                    playlist_id TEXT,
+                    playlist_title TEXT,
+                    thumbnail_url TEXT
                 );
 
                 CREATE TABLE IF NOT EXISTS library_entries (
@@ -89,10 +92,25 @@ impl Database {
                     file_size INTEGER NOT NULL,
                     file_path TEXT NOT NULL,
                     file_hash TEXT,
-                    completed_at TEXT NOT NULL
+                    completed_at TEXT NOT NULL,
+                    thumbnail_url TEXT,
+                    url TEXT,
+                    format_id TEXT,
+                    quality_label TEXT,
+                    format_ext TEXT,
+                    save_path TEXT
                 );
                 ",
             )?;
+            let _ = conn.execute("ALTER TABLE download_jobs ADD COLUMN playlist_id TEXT", []);
+            let _ = conn.execute("ALTER TABLE download_jobs ADD COLUMN playlist_title TEXT", []);
+            let _ = conn.execute("ALTER TABLE download_jobs ADD COLUMN thumbnail_url TEXT", []);
+            let _ = conn.execute("ALTER TABLE library_entries ADD COLUMN thumbnail_url TEXT", []);
+            let _ = conn.execute("ALTER TABLE library_entries ADD COLUMN url TEXT", []);
+            let _ = conn.execute("ALTER TABLE library_entries ADD COLUMN format_id TEXT", []);
+            let _ = conn.execute("ALTER TABLE library_entries ADD COLUMN quality_label TEXT", []);
+            let _ = conn.execute("ALTER TABLE library_entries ADD COLUMN format_ext TEXT", []);
+            let _ = conn.execute("ALTER TABLE library_entries ADD COLUMN save_path TEXT", []);
             Ok(())
         })
     }

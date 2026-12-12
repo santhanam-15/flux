@@ -253,6 +253,7 @@ pub fn parse_media_metadata(url: &str, json: &Value) -> MediaMetadata {
                             format_id
                         };
                         let est = size.map(|s| if acodec == "none" { s + best_audio_size } else { s });
+                        let fps = f.get("fps").and_then(|v| v.as_f64()).map(|n| n.round() as u32);
                         video_formats.push(VideoFormat {
                             format_id: combined_id,
                             quality_label: format!("{h}p"),
@@ -260,6 +261,7 @@ pub fn parse_media_metadata(url: &str, json: &Value) -> MediaMetadata {
                             estimated_size: est,
                             is_best: false,
                             height: Some(h),
+                            fps,
                         });
                     }
                 }

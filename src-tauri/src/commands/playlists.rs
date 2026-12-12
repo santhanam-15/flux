@@ -48,6 +48,11 @@ pub async fn queue_playlist(
             subtitle_language: "en".into(),
             subtitle_type: "both".into(),
             save_path: request.save_path.clone(),
+            playlist_id: None,
+            playlist_title: None,
+            thumbnail_url: None,
+            audio_format_id: None,
+            audio_label: None,
         };
         match state.downloads.enqueue_job(&app, dl_req, false).await {
             Ok(job) => queued.push(job),

@@ -27,6 +27,7 @@ export function initSettingsModule({ showToast }) {
   const ffmpegStatusEl = document.getElementById('engine-ffmpeg-status');
   const recheckBtn = document.getElementById('recheck-engines-btn');
   const clipboardToggle = document.getElementById('clipboard-monitor-toggle');
+  const libraryLimitInput = document.getElementById('library-history-limit-input');
   const browserExtEl = document.getElementById('browser-ext-status');
   const sidebarPill = document.getElementById('sidebar-engine-pill');
   const sidebarText = document.getElementById('sidebar-engine-text');
@@ -195,6 +196,15 @@ export function initSettingsModule({ showToast }) {
     await saveSettings();
   });
 
+  if (libraryLimitInput) {
+    libraryLimitInput.addEventListener('change', async () => {
+      const val = Math.max(10, Math.min(1000, Math.round(Number(libraryLimitInput.value) || 100)));
+      libraryLimitInput.value = String(val);
+      state.settings.library_history_limit = val;
+      await saveSettings();
+    });
+  }
+
   onBackendEvent('engine:status', (payload) => {
     state.engineStatus = payload;
     renderEngineStatus();
@@ -204,6 +214,9 @@ export function initSettingsModule({ showToast }) {
     renderNetworkTab();
     renderFormatChips();
     clipboardToggle.checked = Boolean(state.settings.clipboard_monitoring);
+    if (libraryLimitInput) {
+      libraryLimitInput.value = String(state.settings.library_history_limit ?? 100);
+    }
   });
 
   renderNetworkTab();

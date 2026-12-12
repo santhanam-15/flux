@@ -4,7 +4,6 @@ import { initNavigation } from './navigation.js';
 import { emitState, state } from './state.js';
 import { initDownloadsModule } from './modules/downloads.js';
 import { initQueueModule } from './modules/queue.js';
-import { initPlaylistsModule } from './modules/playlists.js';
 import { initLibraryModule } from './modules/library.js';
 import { initConvertModule } from './modules/convert.js';
 import { initSettingsModule } from './modules/settings.js';
@@ -35,7 +34,6 @@ async function bootstrap() {
   const ctx = { showToast };
   initDownloadsModule(ctx);
   initQueueModule(ctx);
-  initPlaylistsModule(ctx);
   const libraryMod = initLibraryModule(ctx);
   initConvertModule(ctx);
   const settingsMod = initSettingsModule(ctx);

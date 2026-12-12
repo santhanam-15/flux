@@ -6,11 +6,19 @@ use crate::core::errors::FluxError;
 use crate::core::models::LibraryEntry;
 use crate::core::state::AppState;
 use crate::core::validation::{normalize_windows_path, validate_existing_file};
-use crate::storage::library as lib_store;
+use crate::storage::{library as lib_store, settings as settings_store};
 
 #[tauri::command]
 pub async fn get_library(state: State<'_, AppState>) -> Result<Vec<LibraryEntry>, FluxError> {
-    lib_store::list_library_entries(&state.db)
+    let limit = settings_store::load_settings(&state.db)
+        .map(|s| s.library_history_limit)
+        .unwrap_or(100);
+    lib_store::list_library_entries(&state.db, limit)
+}
+
+#[tauri::command]
+pub async fn clear_library(state: State<'_, AppState>) -> Result<u64, FluxError> {
+    lib_store::clear_library_entries(&state.db)
 }
 
 #[tauri::command]
@@ -20,8 +28,10 @@ pub async fn reveal_in_folder(path: String) -> Result<(), FluxError> {
 
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
+        let clean = normalized.trim_start_matches(r"\\?\");
         Command::new("explorer.exe")
-            .arg(format!("/select,{normalized}"))
+            .raw_arg(format!("/select,\"{clean}\""))
             .spawn()
             .map_err(|e| FluxError::Internal(format!("Failed to open Explorer: {e}")))?;
     }

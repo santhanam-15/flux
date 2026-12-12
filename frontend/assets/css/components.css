@@ -227,6 +227,141 @@
   color: var(--accent);
 }
 
+/* Format container chips */
+.format-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.format-chips:empty {
+  display: none;
+}
+
+.format-chip {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-elevated);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.format-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.format-chip.selected {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Downloads playlist preview */
+.playlist-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.downloads-playlist-list {
+  max-height: 260px;
+  overflow-y: auto;
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.downloads-playlist-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: 40px;
+}
+
+.downloads-playlist-row:hover {
+  background: var(--bg-surface-elevated);
+}
+
+.downloads-playlist-row-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.downloads-playlist-row-title {
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.downloads-playlist-row-meta {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+/* Queue playlist folder grouping */
+.playlist-folder-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.playlist-folder-toggle {
+  min-width: 28px;
+  padding: 2px 6px;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.playlist-folder-children {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding-left: 14px;
+  border-left: 2px solid var(--border-subtle);
+}
+
+/* Library thumbnails & icon button */
+.library-row {
+  gap: 12px;
+}
+
+.library-thumb {
+  width: 64px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--bg-surface-elevated);
+}
+
+.library-thumb-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+}
+
 /* Form rows & toggles */
 .form-grid-2 {
   display: grid;
@@ -343,9 +478,12 @@
 }
 
 .progress-fill {
+  width: 100%;
   height: 100%;
   background: linear-gradient(90deg, var(--accent), var(--accent-purple));
-  transition: width 0.2s ease;
+  transform-origin: left center;
+  will-change: transform;
+  transition: transform 180ms linear;
 }
 
 /* Status pills */
@@ -355,6 +493,7 @@
   gap: 5px;
   font-size: 11px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--bg-input);
@@ -418,7 +557,42 @@
 .stat-value {
   font-weight: 600;
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
+}
+
+.job-sub {
+  font-variant-numeric: tabular-nums;
+}
+
+.job-top-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.job-thumb {
+  width: 48px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--bg-surface-elevated);
+}
+
+/* Skeleton loading placeholders */
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.85; }
+}
+
+.skeleton-row {
+  height: 54px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  animation: skeleton-pulse 1.2s ease-in-out infinite;
 }
 
 /* Toasts */
@@ -456,4 +630,74 @@
   padding: 26px 14px;
   color: var(--text-muted);
   font-size: 12.5px;
+}
+
+/* Offline banner, audio indicator, and detailed error display */
+.offline-banner {
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-md, 10px);
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: var(--warning, #f59e0b);
+  font-size: 13px;
+  font-weight: 500;
+  transform: translateZ(0);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.selected-audio-indicator {
+  font-size: 12px;
+  color: var(--text-muted, #9ca3af);
+  margin: 6px 0 8px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  display: inline-block;
+}
+
+.job-error-details {
+  margin-top: 6px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(239, 68, 68, 0.08);
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  color: var(--danger, #ef4444);
+  font-size: 12px;
+}
+
+.job-error-details summary {
+  cursor: pointer;
+  font-weight: 500;
+  user-select: none;
+}
+
+.job-error-pre {
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--text-primary, #f3f4f6);
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+/* GPU-composited progress & card transitions */
+.progress-fill {
+  transform-origin: left center;
+  will-change: transform;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.job-card,
+.btn,
+.quality-tile,
+.format-chip,
+.nav-item {
+  transform: translateZ(0);
+  transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
 }

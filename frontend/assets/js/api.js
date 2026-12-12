@@ -82,9 +82,9 @@ const mockHandlers = {
       duration_seconds: 252,
       thumbnail_url: null,
       video_formats: [
-        { format_id: '137+140', quality_label: '1080p', ext: 'mp4', estimated_size: 145_000_000, is_best: true },
-        { format_id: '136+140', quality_label: '720p', ext: 'mp4', estimated_size: 72_000_000, is_best: false },
-        { format_id: '248+251', quality_label: '1080p', ext: 'webm', estimated_size: 118_000_000, is_best: false },
+        { format_id: '137+140', quality_label: '1080p', ext: 'mp4', fps: 60, estimated_size: 145_000_000, is_best: true },
+        { format_id: '136+140', quality_label: '720p', ext: 'mp4', fps: 30, estimated_size: 72_000_000, is_best: false },
+        { format_id: '248+251', quality_label: '1080p', ext: 'webm', fps: 60, estimated_size: 118_000_000, is_best: false },
       ],
       audio_formats: [
         { format_id: '251', quality_label: '160 kbps', ext: 'opus', estimated_size: 5_100_000, is_best: true },
@@ -197,6 +197,11 @@ const mockHandlers = {
   async get_library() {
     return [...mockStore.library];
   },
+  async clear_library() {
+    const count = mockStore.library.length;
+    mockStore.library = [];
+    return count;
+  },
   async reveal_in_folder() {},
   async browse_folder() {
     return mockStore.settings.default_save_path;
@@ -285,6 +290,7 @@ export const api = {
   getPlaylistItems: (url) => call('get_playlist_items', { url }),
   queuePlaylist: (request) => call('queue_playlist', { request }),
   getLibrary: () => call('get_library'),
+  clearLibrary: () => call('clear_library'),
   revealInFolder: (path) => call('reveal_in_folder', { path }),
   browseFolder: () => call('browse_folder'),
   browseFile: () => call('browse_file'),

@@ -8,6 +8,7 @@ export const EVENT_NAMES = [
   'download:queued',
   'download:started',
   'download:progress',
+  'download:progress-batch',
   'download:paused',
   'download:resumed',
   'download:processing',
@@ -22,6 +23,7 @@ export const EVENT_NAMES = [
   'conversion:completed',
   'conversion:failed',
   'engine:status',
+  'network:status',
   'clipboard:url-detected',
 ];
 

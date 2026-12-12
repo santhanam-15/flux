@@ -26,11 +26,8 @@
             <span>Downloads</span>
             <span class="nav-badge hidden" id="nav-queue-badge">0</span>
           </button>
-          <button class="nav-item" data-nav="playlists">
-            <span>Playlists</span>
-          </button>
           <button class="nav-item" data-nav="library">
-            <span>Library</span>
+            <span>History</span>
           </button>
           <button class="nav-item" data-nav="convert">
             <span>Convert</span>
@@ -64,6 +61,7 @@
           </div>
           <span class="pill">Ctrl + L to focus URL</span>
         </div>
+        <div id="offline-banner" class="offline-banner hidden" role="status" aria-live="polite"></div>
 
         <div class="downloads-grid">
           <div class="downloads-main">
@@ -88,7 +86,7 @@
 
             <!-- Media Preview -->
             <div class="card" id="media-preview-card">
-              <div class="media-preview">
+              <div class="media-preview" id="single-media-preview">
                 <div class="media-thumb" id="media-thumb-box">
                   <span>No media</span>
                 </div>
@@ -98,6 +96,19 @@
                     <span>Source metadata will appear here</span>
                   </div>
                 </div>
+              </div>
+              <div id="downloads-playlist-preview" style="display:none;">
+                <div class="playlist-preview-header">
+                  <div>
+                    <h3 id="downloads-playlist-title" style="margin:0;font-size:15px;">Playlist</h3>
+                    <div class="muted" id="downloads-playlist-subtitle" style="font-size:12px;margin-top:2px;">0 items selected</div>
+                  </div>
+                  <div class="input-row" style="gap:6px;">
+                    <button class="btn btn-sm" id="downloads-pl-select-all" type="button">Select All</button>
+                    <button class="btn btn-sm" id="downloads-pl-clear-all" type="button">Clear All</button>
+                  </div>
+                </div>
+                <div class="downloads-playlist-list" id="downloads-playlist-list"></div>
               </div>
             </div>
 
@@ -110,6 +121,8 @@
                   <button class="segmented-btn" data-media-mode="audio" type="button">Audio only</button>
                 </div>
               </div>
+              <div class="format-chips" id="format-chips-container"></div>
+              <div id="selected-audio-indicator" class="selected-audio-indicator hidden"></div>
               <div class="quality-grid" id="quality-tiles-container">
                 <div class="empty-state" style="grid-column:1/-1;padding:14px;">
                   Inspect a media link to load available formats.
@@ -282,19 +295,22 @@
         </div>
       </section>
 
-      <!-- 3. LIBRARY -->
+      <!-- 3. HISTORY -->
       <section class="view-section" id="view-library">
         <div class="view-header">
           <div>
-            <h2>Library</h2>
+            <h2>History</h2>
             <p>Completed downloads verified against local disk storage.</p>
           </div>
-          <button class="btn" id="refresh-library-btn" type="button">Refresh</button>
+          <div class="input-row" style="gap:8px;">
+            <button class="btn" id="clear-library-btn" type="button">🗑 Clear history</button>
+            <button class="btn" id="refresh-library-btn" type="button">Refresh</button>
+          </div>
         </div>
 
         <div class="card">
           <div id="library-list">
-            <div class="empty-state">No completed downloads in library yet.</div>
+            <div class="empty-state">No completed downloads in history yet.</div>
           </div>
         </div>
       </section>
@@ -331,8 +347,9 @@
             <div>
               <label class="field-label" for="convert-preset">Preset</label>
               <select id="convert-preset" class="select-input">
-                <option value="balanced">Balanced</option>
+                <option value="original" selected>Original quality (Stream copy / High-quality GPU)</option>
                 <option value="high_quality">High quality</option>
+                <option value="balanced">Balanced</option>
                 <option value="smaller_file">Smaller file</option>
                 <option value="fast">Fast</option>
               </select>
@@ -340,11 +357,15 @@
 
             <div>
               <label class="field-label" for="convert-crf-slider">
-                Quality (CRF: <span id="convert-crf-value" class="mono">23</span>)
+                Quality (CRF: <span id="convert-crf-value" class="mono">18</span>)
               </label>
-              <input type="range" id="convert-crf-slider" class="range-input" min="14" max="35" value="23" />
+              <input type="range" id="convert-crf-slider" class="range-input" min="14" max="35" value="18" />
             </div>
           </div>
+
+          <p class="muted mt-8" style="font-size:12px;">
+            Note: Converting cannot increase quality above the source file. Default keeps original quality (stream copy when compatible, or high-quality GPU encoding).
+          </p>
 
           <div class="toggle-row mt-12">
             <span>Keep original file</span>
@@ -365,8 +386,12 @@
               <span id="convert-percent-label" class="mono">0%</span>
             </div>
             <div class="progress-track">
-              <div class="progress-fill" id="convert-progress-fill" style="width:0%"></div>
+              <div class="progress-fill" id="convert-progress-fill" style="transform:scaleX(0)"></div>
             </div>
+            <details id="convert-error-box" class="job-error-details hidden mt-8">
+              <summary id="convert-error-summary">Conversion error</summary>
+              <pre id="convert-error-pre" class="job-error-pre"></pre>
+            </details>
           </div>
         </div>
       </section>
@@ -476,6 +501,14 @@
                   <input type="checkbox" id="clipboard-monitor-toggle" />
                   <span class="slider-toggle"></span>
                 </label>
+              </div>
+
+              <div class="stat-row">
+                <div>
+                  <div>History limit</div>
+                  <div class="muted" style="font-size:11.5px;">Maximum completed downloads to keep (10–1000)</div>
+                </div>
+                <input type="number" id="library-history-limit-input" class="text-input" min="10" max="1000" value="100" style="width:90px;text-align:right;" />
               </div>
 
               <div class="stat-row">

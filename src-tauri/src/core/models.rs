@@ -18,6 +18,8 @@ pub struct VideoFormat {
     pub estimated_size: Option<u64>,
     pub is_best: bool,
     pub height: Option<u32>,
+    #[serde(default)]
+    pub fps: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -62,6 +64,9 @@ pub enum JobStatus {
     Extracting,
     Downloading,
     Paused,
+    WaitingForNetwork,
+    Retrying,
+    NeedsAttention,
     Processing,
     Completed,
     Failed,
@@ -75,6 +80,9 @@ impl JobStatus {
             Self::Extracting => "Extracting",
             Self::Downloading => "Downloading",
             Self::Paused => "Paused",
+            Self::WaitingForNetwork => "WaitingForNetwork",
+            Self::Retrying => "Retrying",
+            Self::NeedsAttention => "NeedsAttention",
             Self::Processing => "Processing",
             Self::Completed => "Completed",
             Self::Failed => "Failed",
@@ -87,6 +95,9 @@ impl JobStatus {
             "Extracting" => Self::Extracting,
             "Downloading" => Self::Downloading,
             "Paused" => Self::Paused,
+            "WaitingForNetwork" => Self::WaitingForNetwork,
+            "Retrying" => Self::Retrying,
+            "NeedsAttention" => Self::NeedsAttention,
             "Processing" => Self::Processing,
             "Completed" => Self::Completed,
             "Failed" => Self::Failed,
@@ -98,6 +109,10 @@ impl JobStatus {
 
 fn default_subtitle_mode() -> String {
     "off".to_string()
+}
+
+fn default_max_attempts() -> u32 {
+    6
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -116,6 +131,16 @@ pub struct DownloadRequest {
     pub subtitle_language: String,
     pub subtitle_type: String,
     pub save_path: String,
+    #[serde(default)]
+    pub playlist_id: Option<String>,
+    #[serde(default)]
+    pub playlist_title: Option<String>,
+    #[serde(default)]
+    pub thumbnail_url: Option<String>,
+    #[serde(default)]
+    pub audio_format_id: Option<String>,
+    #[serde(default)]
+    pub audio_label: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -144,6 +169,24 @@ pub struct DownloadJob {
     pub error_message: Option<String>,
     pub created_at: String,
     pub updated_at: String,
+    #[serde(default)]
+    pub playlist_id: Option<String>,
+    #[serde(default)]
+    pub playlist_title: Option<String>,
+    #[serde(default)]
+    pub thumbnail_url: Option<String>,
+    #[serde(default)]
+    pub status_detail: Option<String>,
+    #[serde(default)]
+    pub attempt: u32,
+    #[serde(default = "default_max_attempts")]
+    pub max_attempts: u32,
+    #[serde(default)]
+    pub retry_in_secs: Option<u64>,
+    #[serde(default)]
+    pub audio_format_id: Option<String>,
+    #[serde(default)]
+    pub audio_label: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -178,15 +221,31 @@ pub struct LibraryEntry {
     pub file_hash: Option<String>,
     pub exists: bool,
     pub completed_at: String,
+    #[serde(default)]
+    pub thumbnail_url: Option<String>,
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub format_id: Option<String>,
+    #[serde(default)]
+    pub quality_label: Option<String>,
+    #[serde(default)]
+    pub format_ext: Option<String>,
+    #[serde(default)]
+    pub save_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConversionRequest {
     pub input_path: String,
     pub output_format: String,
+    #[serde(default)]
     pub preset: String,
+    #[serde(default)]
     pub crf: u8,
     pub keep_original: bool,
+    #[serde(default)]
+    pub use_gpu: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -202,6 +261,10 @@ impl Default for NetworkProfile {
     fn default() -> Self {
         Self::Unlimited
     }
+}
+
+fn default_library_limit() -> u32 {
+    100
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -220,6 +283,8 @@ pub struct AppSettings {
     pub clipboard_monitoring: bool,
     pub enabled_video_formats: Vec<String>,
     pub enabled_audio_formats: Vec<String>,
+    #[serde(default = "default_library_limit")]
+    pub library_history_limit: u32,
 }
 
 impl Default for AppSettings {
@@ -242,6 +307,7 @@ impl Default for AppSettings {
             clipboard_monitoring: false,
             enabled_video_formats: VIDEO_OUTPUT_TARGETS.iter().map(|s| s.to_string()).collect(),
             enabled_audio_formats: AUDIO_OUTPUT_TARGETS.iter().map(|s| s.to_string()).collect(),
+            library_history_limit: 100,
         }
     }
 }
