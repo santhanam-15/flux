@@ -48,6 +48,8 @@ fn row_to_job(row: &Row) -> rusqlite::Result<DownloadJob> {
         retry_in_secs: None,
         audio_format_id: None,
         audio_label: None,
+        ceiling_height: None,
+        container: None,
     })
 }
 

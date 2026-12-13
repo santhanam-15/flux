@@ -103,11 +103,15 @@
                     <h3 id="downloads-playlist-title" style="margin:0;font-size:15px;">Playlist</h3>
                     <div class="muted" id="downloads-playlist-subtitle" style="font-size:12px;margin-top:2px;">0 items selected</div>
                   </div>
-                  <div class="input-row" style="gap:6px;">
+                  <div class="input-row" style="gap:6px;flex-wrap:wrap;">
+                    <button class="btn btn-sm" id="downloads-pl-estimate-btn" type="button">Estimate total size</button>
+                    <span id="downloads-pl-estimate-status" class="muted hidden" style="font-size:12px;"></span>
+                    <button class="btn btn-sm btn-danger hidden" id="downloads-pl-estimate-cancel-btn" type="button">Cancel</button>
                     <button class="btn btn-sm" id="downloads-pl-select-all" type="button">Select All</button>
                     <button class="btn btn-sm" id="downloads-pl-clear-all" type="button">Clear All</button>
                   </div>
                 </div>
+                <div id="downloads-pl-summary" class="playlist-summary-line mb-8"></div>
                 <div class="downloads-playlist-list" id="downloads-playlist-list"></div>
               </div>
             </div>
@@ -189,10 +193,12 @@
                 <span>Download Queue</span>
                 <div class="input-row">
                   <div class="segmented" role="tablist" aria-label="Queue filter">
-                    <button class="segmented-btn active" data-queue-filter="all" type="button">All</button>
-                    <button class="segmented-btn" data-queue-filter="active" type="button">Active</button>
-                    <button class="segmented-btn" data-queue-filter="done" type="button">Done</button>
+                    <button class="segmented-btn active" data-queue-filter="active" type="button">Active &amp; Waiting</button>
+                    <button class="segmented-btn" data-queue-filter="completed" type="button">Completed</button>
+                    <button class="segmented-btn" data-queue-filter="cancelled_failed" type="button">Cancelled &amp; Failed</button>
                   </div>
+                  <button class="btn btn-sm btn-primary" id="download-all-btn" type="button">Download All</button>
+                  <button class="btn btn-sm" id="pause-all-btn" type="button">Pause All</button>
                   <button class="btn btn-sm" id="clear-completed-btn" type="button">Clear completed</button>
                 </div>
               </div>
@@ -273,6 +279,25 @@
           </div>
         </div>
 
+        <div class="card mb-12">
+          <div id="playlist-selection-summary" class="playlist-summary-line">Load a playlist to see quality options and size estimate.</div>
+          <div class="card-title" style="margin-top:10px;">
+            <span>Format &amp; Quality (up to ceiling)</span>
+            <div class="input-row" style="gap:8px;align-items:center;">
+              <select id="playlist-container-select" class="select-input" style="width:130px;height:30px;">
+                <option value="mp4" selected>MP4</option>
+                <option value="webm">WebM</option>
+                <option value="mkv">MKV</option>
+                <option value="audio">Audio only</option>
+              </select>
+              <button class="btn btn-sm" id="playlist-estimate-btn" type="button" disabled>Estimate total size</button>
+              <span id="playlist-estimate-status" class="muted hidden" style="font-size:12px;"></span>
+              <button class="btn btn-sm btn-danger hidden" id="playlist-estimate-cancel-btn" type="button">Cancel</button>
+            </div>
+          </div>
+          <div id="playlist-quality-tiles" class="quality-grid" role="radiogroup" aria-label="Playlist quality ceiling"></div>
+        </div>
+
         <div class="card">
           <div class="card-title">
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
@@ -280,12 +305,6 @@
               <span id="playlist-summary-title">Playlist items (0)</span>
             </label>
             <div class="input-row">
-              <select id="playlist-quality-select" class="select-input" style="width:170px;height:30px;">
-                <option value="best">Best available (MP4)</option>
-                <option value="1080p">1080p (MP4)</option>
-                <option value="720p">720p (MP4)</option>
-                <option value="audio">Audio only (M4A/MP3)</option>
-              </select>
               <button class="btn btn-primary btn-sm" id="queue-playlist-btn" type="button" disabled>Queue selected</button>
             </div>
           </div>

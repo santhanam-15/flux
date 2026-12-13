@@ -141,6 +141,10 @@ pub struct DownloadRequest {
     pub audio_format_id: Option<String>,
     #[serde(default)]
     pub audio_label: Option<String>,
+    #[serde(default)]
+    pub ceiling_height: Option<u32>,
+    #[serde(default)]
+    pub container: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -187,6 +191,10 @@ pub struct DownloadJob {
     pub audio_format_id: Option<String>,
     #[serde(default)]
     pub audio_label: Option<String>,
+    #[serde(default)]
+    pub ceiling_height: Option<u32>,
+    #[serde(default)]
+    pub container: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

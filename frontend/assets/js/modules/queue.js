@@ -41,6 +41,8 @@ function formatStatusLabel(job) {
 export function initQueueModule({ showToast }) {
   const queueList = document.getElementById('queue-list');
   const clearBtn = document.getElementById('clear-completed-btn');
+  const downloadAllBtn = document.getElementById('download-all-btn');
+  const pauseAllBtn = document.getElementById('pause-all-btn');
   const navBadge = document.getElementById('nav-queue-badge');
 
   function upsertJob(job) {
@@ -197,6 +199,7 @@ export function initQueueModule({ showToast }) {
       }));
     }
     actionsEl.appendChild(makeBtn('Remove', async () => {
+      if (!window.confirm('Remove this item from the queue?')) return;
       await api.removeDownload(job.id);
     }, 'btn-danger'));
 
@@ -265,6 +268,7 @@ export function initQueueModule({ showToast }) {
       }));
     }
     folderActionsEl.appendChild(makeBtn('Remove', async () => {
+      if (!window.confirm('Remove all items in this playlist from the queue?')) return;
       for (const j of jobs) await api.removeDownload(j.id);
     }, 'btn-danger'));
 
@@ -283,18 +287,25 @@ export function initQueueModule({ showToast }) {
   }
 
   function renderQueue() {
-    const activeCount = state.queue.filter((j) =>
-      ['Queued', 'Extracting', 'Downloading', 'Paused', 'Processing'].includes(j.status)
-    ).length;
+    const activeStatuses = ['Queued', 'Extracting', 'Downloading', 'Processing', 'Paused', 'WaitingForNetwork', 'Retrying', 'NeedsAttention'];
+    const activeCount = state.queue.filter((j) => activeStatuses.includes(j.status)).length;
     navBadge.textContent = String(activeCount);
     navBadge.classList.toggle('hidden', activeCount === 0);
 
+    const hasRunning = state.queue.some((j) => ['Downloading', 'Extracting', 'Processing', 'Retrying'].includes(j.status));
+    const hasStartable = state.queue.some((j) => ['Queued', 'Paused'].includes(j.status));
+    if (downloadAllBtn) downloadAllBtn.disabled = hasRunning || !hasStartable;
+    if (pauseAllBtn) pauseAllBtn.disabled = !hasRunning;
+
     const filtered = state.queue.filter((job) => {
       if (state.queueFilter === 'active') {
-        return ['Queued', 'Extracting', 'Downloading', 'Paused', 'Processing'].includes(job.status);
+        return activeStatuses.includes(job.status);
       }
-      if (state.queueFilter === 'done') {
-        return ['Completed', 'Failed', 'Cancelled'].includes(job.status);
+      if (state.queueFilter === 'completed') {
+        return job.status === 'Completed';
+      }
+      if (state.queueFilter === 'cancelled_failed') {
+        return ['Cancelled', 'Failed'].includes(job.status);
       }
       return true;
     });
@@ -356,6 +367,26 @@ export function initQueueModule({ showToast }) {
       renderQueue();
     });
   });
+
+  if (downloadAllBtn) {
+    downloadAllBtn.addEventListener('click', async () => {
+      try {
+        await api.startAllDownloads();
+      } catch (err) {
+        showToast(err?.message || 'Failed to start all downloads.', 'error');
+      }
+    });
+  }
+
+  if (pauseAllBtn) {
+    pauseAllBtn.addEventListener('click', async () => {
+      try {
+        await api.pauseAllDownloads();
+      } catch (err) {
+        showToast(err?.message || 'Failed to pause all downloads.', 'error');
+      }
+    });
+  }
 
   clearBtn.addEventListener('click', async () => {
     try {

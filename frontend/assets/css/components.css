@@ -289,8 +289,6 @@
   padding: 6px 8px;
   border-radius: var(--radius-sm);
   cursor: pointer;
-  content-visibility: auto;
-  contain-intrinsic-size: 40px;
 }
 
 .downloads-playlist-row:hover {
@@ -642,8 +640,7 @@
   color: var(--warning, #f59e0b);
   font-size: 13px;
   font-weight: 500;
-  transform: translateZ(0);
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  transition: opacity 0.2s ease;
 }
 
 .selected-audio-indicator {
@@ -698,6 +695,21 @@
 .quality-tile,
 .format-chip,
 .nav-item {
-  transform: translateZ(0);
-  transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+  transition: opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+/* Playlist lazy-size & summary styles */
+.playlist-summary-line {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary, #f3f4f6);
+  font-variant-numeric: tabular-nums;
+}
+
+.playlist-summary-line.summary-warning {
+  color: var(--warning, #f59e0b);
+}
+
+.playlist-lazy-row {
+  font-variant-numeric: tabular-nums;
 }

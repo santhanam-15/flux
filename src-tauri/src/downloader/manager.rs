@@ -90,6 +90,10 @@ impl DownloadManager {
         self.scheduler_notify.notify_one();
     }
 
+    pub fn ytdlp_bin(&self) -> &str {
+        &self.ytdlp_bin
+    }
+
     pub fn spawn_scheduler(&self, app: AppHandle) {
         let mgr = self.clone();
         let app_sched = app.clone();
@@ -286,6 +290,8 @@ impl DownloadManager {
             retry_in_secs: None,
             audio_format_id: req.audio_format_id,
             audio_label: req.audio_label,
+            ceiling_height: req.ceiling_height,
+            container: req.container,
         };
 
         job_store::insert_job(&self.db, &job)?;
@@ -328,11 +334,29 @@ impl DownloadManager {
             let max_attempts: u32 = job.max_attempts.max(6);
             let mut last_bytes: u64 = 0;
             let mut force_no_continue = false;
+            let mut disable_subtitles = false;
 
             loop {
                 job.status = JobStatus::Downloading;
                 job.retry_in_secs = None;
                 let _ = job_store::update_job(&db, &job);
+
+                let format_selector = if let Some(h) = job.ceiling_height {
+                    let is_mp4 = job
+                        .container
+                        .as_deref()
+                        .map(|c| c.eq_ignore_ascii_case("mp4"))
+                        .unwrap_or(false);
+                    if is_mp4 {
+                        format!(
+                            "bestvideo[height<={h}][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<={h}]+bestaudio/best[height<={h}]/best"
+                        )
+                    } else {
+                        format!("bestvideo[height<={h}]+bestaudio/best[height<={h}]/best")
+                    }
+                } else {
+                    job.format_id.clone()
+                };
 
                 let mut args: Vec<String> = vec![
                     "--no-playlist".into(),
@@ -352,7 +376,7 @@ impl DownloadManager {
                     "--print".into(),
                     "after_move:FLUX_FILE|%(filepath)s".into(),
                     "-f".into(),
-                    job.format_id.clone(),
+                    format_selector,
                     "-o".into(),
                     output_template.clone(),
                 ];
@@ -380,12 +404,14 @@ impl DownloadManager {
                     args.push(rate.clone());
                 }
 
-                args.extend(build_ytdlp_subtitle_args(
-                    &job.subtitle_mode,
-                    job.subtitles_enabled,
-                    &job.subtitle_language,
-                    &job.subtitle_type,
-                ));
+                if !disable_subtitles {
+                    args.extend(build_ytdlp_subtitle_args(
+                        &job.subtitle_mode,
+                        job.subtitles_enabled,
+                        &job.subtitle_language,
+                        &job.subtitle_type,
+                    ));
+                }
 
                 args.push(job.url.clone());
 
@@ -436,23 +462,32 @@ impl DownloadManager {
 
                 let progress_buffer_clone = progress_buffer.clone();
                 let job_id_prog = job.id.clone();
-                let job_media_mode = job.media_mode.clone();
+                let job_estimated_size = job.estimated_size.unwrap_or(0);
                 let status_detail_stdout = status_detail_shared.clone();
                 let reader_task = tokio::spawn(async move {
                     if let Some(out) = stdout {
                         let mut lines = BufReader::new(out).lines();
                         let mut phase: u8 = 0;
                         let mut last_pct: f64 = 0.0;
+                        let mut completed_streams_bytes: u64 = 0;
+                        let mut current_stream_downloaded: u64 = 0;
+                        let mut current_stream_total: u64 = 0;
                         while let Ok(Some(line)) = lines.next_line().await {
                             if let Some(path) = line.strip_prefix("FLUX_FILE|") {
                                 *final_path_clone.lock().await = Some(path.trim().to_string());
                                 *last_progress_reader.lock().await = tokio::time::Instant::now();
                             } else if line.contains("[download] Destination:") {
                                 *last_progress_reader.lock().await = tokio::time::Instant::now();
+                                completed_streams_bytes += current_stream_total.max(current_stream_downloaded);
+                                current_stream_downloaded = 0;
+                                current_stream_total = 0;
                                 let lower = line.to_lowercase();
                                 let detail = if lower.ends_with(".vtt") || lower.ends_with(".srt") || lower.ends_with(".ass") {
                                     "Downloading subtitle"
+                                } else if lower.ends_with(".jpg") || lower.ends_with(".jpeg") || lower.ends_with(".webp") || lower.ends_with(".png") {
+                                    "Downloading thumbnail"
                                 } else if lower.ends_with(".m4a") || lower.ends_with(".webm") || lower.ends_with(".opus") || phase == 1 {
+                                    phase = 1;
                                     "Downloading audio"
                                 } else {
                                     "Downloading video"
@@ -483,32 +518,34 @@ impl DownloadManager {
                                 );
                             } else if let Some(upd) = parse_progress_line(&line) {
                                 if let Some(b) = upd.downloaded_bytes {
+                                    current_stream_downloaded = b;
+                                }
+                                if let Some(t) = upd.total_bytes {
+                                    current_stream_total = t;
+                                }
+                                let overall_downloaded = completed_streams_bytes + current_stream_downloaded;
+                                let overall_total = if job_estimated_size > 0 {
+                                    job_estimated_size.max(overall_downloaded)
+                                } else {
+                                    completed_streams_bytes + current_stream_total.max(current_stream_downloaded)
+                                };
+
+                                {
                                     let mut cb = current_bytes_reader.lock().await;
-                                    if b > *cb {
-                                        *cb = b;
+                                    if overall_downloaded > *cb {
+                                        *cb = overall_downloaded;
+                                        *last_progress_reader.lock().await = tokio::time::Instant::now();
+                                    } else if upd.downloaded_bytes.is_none() {
                                         *last_progress_reader.lock().await = tokio::time::Instant::now();
                                     }
-                                } else {
-                                    *last_progress_reader.lock().await = tokio::time::Instant::now();
                                 }
-                                if phase == 0 && last_pct > 50.0 && upd.percent < 15.0 {
-                                    phase = 1;
-                                    *status_detail_stdout.lock().await = Some("Downloading audio".to_string());
-                                }
-                                let mapped = if job_media_mode == "audio" {
-                                    if phase >= 2 {
-                                        95.0 + upd.percent * 0.05
-                                    } else {
-                                        upd.percent * 0.95
-                                    }
-                                } else if phase == 0 {
-                                    upd.percent * 0.75
-                                } else if phase == 1 {
-                                    75.0 + upd.percent * 0.20
+
+                                let mapped = if overall_total > 0 {
+                                    (overall_downloaded as f64 / overall_total as f64) * 95.0
                                 } else {
-                                    95.0 + upd.percent * 0.05
+                                    upd.percent * 0.95
                                 };
-                                last_pct = mapped.clamp(0.0, 100.0).max(last_pct);
+                                last_pct = mapped.clamp(0.0, 95.0).max(last_pct);
                                 let detail = status_detail_stdout.lock().await.clone();
                                 let mut guard = progress_buffer_clone.lock().await;
                                 guard.insert(
@@ -517,8 +554,8 @@ impl DownloadManager {
                                         id: job_id_prog.clone(),
                                         progress: last_pct,
                                         speed_bytes_per_sec: upd.speed_bytes_per_sec,
-                                        downloaded_bytes: upd.downloaded_bytes,
-                                        total_bytes: upd.total_bytes,
+                                        downloaded_bytes: Some(overall_downloaded),
+                                        total_bytes: if overall_total > 0 { Some(overall_total) } else { None },
                                         status_detail: detail,
                                     },
                                 );
@@ -660,6 +697,22 @@ impl DownloadManager {
                                 err_detail
                             }
                         };
+
+                        let lower_err = err_msg.to_lowercase();
+                        let is_subtitle_err = !disable_subtitles
+                            && (job.subtitles_enabled || job.subtitle_mode != "off")
+                            && (lower_err.contains("subtitle")
+                                || lower_err.contains("write-subs")
+                                || lower_err.contains("write-auto-subs")
+                                || lower_err.contains(".vtt")
+                                || lower_err.contains(".srt")
+                                || lower_err.contains(".ass"));
+                        if is_subtitle_err {
+                            disable_subtitles = true;
+                            job.status_detail = Some("Subtitle unavailable, downloading without subtitles".into());
+                            let _ = job_store::update_job(&db, &job);
+                            continue;
+                        }
 
                         let category = if stalled {
                             ErrorCategory::NetworkOrTimeout
@@ -819,6 +872,59 @@ impl DownloadManager {
         job_store::delete_job(&self.db, job_id)?;
         emit(app, names::DOWNLOAD_REMOVED, serde_json::json!({ "id": job_id }));
         Ok(())
+    }
+
+    pub async fn start_all(&self, app: &AppHandle) -> Result<usize, FluxError> {
+        let jobs = job_store::list_jobs(&self.db)?;
+        let mut started = 0;
+        for mut job in jobs {
+            if matches!(
+                job.status,
+                JobStatus::Queued | JobStatus::Paused | JobStatus::WaitingForNetwork | JobStatus::NeedsAttention
+            ) {
+                job.status = JobStatus::Queued;
+                job.attempt = 0;
+                job.retry_in_secs = None;
+                job.error_message = None;
+                job_store::update_job(&self.db, &job)?;
+                emit(app, names::DOWNLOAD_RESUMED, job);
+                started += 1;
+            }
+        }
+        if started > 0 {
+            self.scheduler_notify.notify_one();
+        }
+        Ok(started)
+    }
+
+    pub async fn pause_all(&self, app: &AppHandle) -> Result<usize, FluxError> {
+        let mut paused = 0;
+        let active_ids: Vec<String> = {
+            let mut guard = self.active_signals.lock().await;
+            let ids: Vec<String> = guard.keys().cloned().collect();
+            for (_, tx) in guard.drain() {
+                let _ = tx.send(ControlSignal::Pause);
+            }
+            ids
+        };
+
+        let jobs = job_store::list_jobs(&self.db)?;
+        for mut job in jobs {
+            if active_ids.contains(&job.id)
+                || matches!(
+                    job.status,
+                    JobStatus::Queued | JobStatus::Downloading | JobStatus::Extracting | JobStatus::Retrying
+                )
+            {
+                job.status = JobStatus::Paused;
+                job.speed_bytes_per_sec = 0;
+                job.retry_in_secs = None;
+                job_store::update_job(&self.db, &job)?;
+                emit(app, names::DOWNLOAD_PAUSED, job);
+                paused += 1;
+            }
+        }
+        Ok(paused)
     }
 }
 

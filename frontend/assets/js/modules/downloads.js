@@ -17,6 +17,10 @@ export function initDownloadsModule({ showToast }) {
   const playlistTitleEl = document.getElementById('downloads-playlist-title');
   const playlistSubtitleEl = document.getElementById('downloads-playlist-subtitle');
   const playlistListEl = document.getElementById('downloads-playlist-list');
+  const playlistSummaryEl = document.getElementById('downloads-pl-summary');
+  const playlistEstimateBtn = document.getElementById('downloads-pl-estimate-btn');
+  const playlistEstimateStatusEl = document.getElementById('downloads-pl-estimate-status');
+  const playlistEstimateCancelBtn = document.getElementById('downloads-pl-estimate-cancel-btn');
   const playlistSelectAllBtn = document.getElementById('downloads-pl-select-all');
   const playlistClearAllBtn = document.getElementById('downloads-pl-clear-all');
   const formatChipsContainer = document.getElementById('format-chips-container');
@@ -41,12 +45,168 @@ export function initDownloadsModule({ showToast }) {
   const quickParallelSelect = document.getElementById('quick-parallel-select');
   const quickDuplicateToggle = document.getElementById('quick-duplicate-toggle');
 
+  // Lazy playlist format cache & state
+  const plVideoInfo = new Map();
+  const plRowNodes = new Map();
+  const plFetchQueue = [];
+  const plInFlightIds = new Set();
+  let plObserver = null;
+  let plToken = 0;
+  let plCeilingHeight = 1080;
+  let plContainer = 'mp4';
+  let plFreeDiskInfo = { free_bytes: null, drive_label: '' };
+  let plRafScheduled = false;
+  let plEstimateAbort = false;
+  let plEstimatingAll = false;
+
+  function plSizeAt(videoId, ceilingHeight, container) {
+    const info = plVideoInfo.get(videoId);
+    if (!info || info.status !== 'ready' || !info.formats?.length) {
+      return { bytes: null, actualHeight: null, approx: false };
+    }
+    const audioFormats = info.formats.filter((f) => !f.height && f.acodec && f.acodec !== 'none');
+    const bestAudio = audioFormats.reduce((best, f) => {
+      const sz = f.filesize ?? f.approx ?? 0;
+      const bestSz = best ? (best.filesize ?? best.approx ?? 0) : -1;
+      return sz > bestSz ? f : best;
+    }, null);
+
+    if (container === 'audio') {
+      if (!bestAudio) return { bytes: null, actualHeight: null, approx: false };
+      const bytes = bestAudio.filesize ?? bestAudio.approx ?? null;
+      return { bytes, actualHeight: null, approx: bestAudio.filesize == null && bestAudio.approx != null };
+    }
+
+    const videoFormats = info.formats.filter((f) => f.height && f.height <= ceilingHeight);
+    if (videoFormats.length === 0) return { bytes: null, actualHeight: null, approx: false };
+    videoFormats.sort((a, b) => {
+      const aMatch = a.ext === container ? 1 : 0;
+      const bMatch = b.ext === container ? 1 : 0;
+      if (aMatch !== bMatch) return bMatch - aMatch;
+      if ((b.height || 0) !== (a.height || 0)) return (b.height || 0) - (a.height || 0);
+      return (b.tbr || 0) - (a.tbr || 0);
+    });
+    const bestVideo = videoFormats[0];
+    const vBytes = bestVideo.filesize ?? bestVideo.approx ?? null;
+    const needsAudio = !bestVideo.acodec || bestVideo.acodec === 'none';
+    const aBytes = needsAudio && bestAudio ? (bestAudio.filesize ?? bestAudio.approx ?? 0) : 0;
+    const bytes = vBytes != null ? vBytes + aBytes : null;
+    const approx = (bestVideo.filesize == null && bestVideo.approx != null)
+      || (needsAudio && bestAudio && bestAudio.filesize == null && bestAudio.approx != null);
+    return { bytes, actualHeight: bestVideo.height || null, approx };
+  }
+
+  function plTotalSizeForSelected(selectedIds, ceilingHeight, container) {
+    let totalBytes = 0;
+    let approx = false;
+    let readyCount = 0;
+    let loadingCount = 0;
+    let pendingCount = 0;
+    let errorCount = 0;
+    for (const id of selectedIds) {
+      const info = plVideoInfo.get(id);
+      if (!info || info.status === 'pending') { pendingCount += 1; continue; }
+      if (info.status === 'loading') { loadingCount += 1; continue; }
+      if (info.status === 'error') { errorCount += 1; continue; }
+      readyCount += 1;
+      const res = plSizeAt(id, ceilingHeight, container);
+      if (res.bytes != null) {
+        totalBytes += res.bytes;
+        if (res.approx) approx = true;
+      }
+    }
+    return { totalBytes, approx, readyCount, loadingCount, pendingCount, errorCount };
+  }
+
+  function plUpdateRowMeta(videoId) {
+    const nodes = plRowNodes.get(videoId);
+    const info = plVideoInfo.get(videoId);
+    if (!nodes || !info) return;
+    const durText = formatDuration(info.duration);
+    if (info.status === 'error') {
+      nodes.metaEl.innerHTML = `<span style="color:var(--danger);">unavailable</span>`;
+      if (nodes.cb) { nodes.cb.checked = false; nodes.cb.disabled = true; }
+      state.downloadsPlaylistSelectedIds.delete(videoId);
+      return;
+    }
+    if (info.status === 'loading') {
+      nodes.metaEl.textContent = `${durText} · …`;
+      return;
+    }
+    if (info.status === 'pending') {
+      nodes.metaEl.textContent = durText;
+      return;
+    }
+    const modeContainer = state.mediaMode === 'audio' ? 'audio' : plContainer;
+    const res = plSizeAt(videoId, plCeilingHeight, modeContainer);
+    const parts = [durText];
+    if (res.bytes != null) parts.push(`${res.approx ? '≈ ' : ''}${formatBytes(res.bytes)}`);
+    else parts.push('size unknown');
+    if (modeContainer !== 'audio' && res.actualHeight && res.actualHeight < plCeilingHeight) {
+      parts.push(`${res.actualHeight}p max`);
+    }
+    nodes.metaEl.textContent = parts.join(' · ');
+  }
+
+  function plScheduleUiUpdate() {
+    if (plRafScheduled) return;
+    plRafScheduled = true;
+    requestAnimationFrame(() => {
+      plRafScheduled = false;
+      for (const id of plRowNodes.keys()) plUpdateRowMeta(id);
+      updatePlaylistSummary();
+      if (state.downloadsPlaylist) renderQualityTiles();
+    });
+  }
+
+  function plProcessFetchQueue(token) {
+    while (plInFlightIds.size < 3 && plFetchQueue.length > 0) {
+      if (token !== plToken) return;
+      const videoId = plFetchQueue.shift();
+      const info = plVideoInfo.get(videoId);
+      if (!info || info.status !== 'pending' || !state.downloadsPlaylistSelectedIds.has(videoId)) continue;
+      info.status = 'loading';
+      plInFlightIds.add(videoId);
+      plScheduleUiUpdate();
+      api.fetchVideoFormatsLazy(info.url, videoId)
+        .then((res) => {
+          if (token !== plToken) return;
+          if (res?.status === 'ready') { info.status = 'ready'; info.formats = res.formats || []; }
+          else { info.status = 'error'; info.error = res?.error || 'Unavailable'; }
+        })
+        .catch((err) => {
+          if (token !== plToken) return;
+          info.status = 'error';
+          info.error = err?.message || 'Failed';
+        })
+        .finally(() => {
+          plInFlightIds.delete(videoId);
+          if (token === plToken) {
+            plScheduleUiUpdate();
+            plProcessFetchQueue(token);
+          }
+        });
+    }
+  }
+
+  function plEnqueueLazyFetch(videoId) {
+    const info = plVideoInfo.get(videoId);
+    if (!info || info.status !== 'pending') return;
+    if (!plFetchQueue.includes(videoId) && !plInFlightIds.has(videoId)) {
+      plFetchQueue.push(videoId);
+      plProcessFetchQueue(plToken);
+    }
+  }
+
   function updateActionButtonsState() {
     const hasFormat = Boolean(state.selectedFormatId);
     if (state.downloadsPlaylist) {
       const hasSelection = state.downloadsPlaylistSelectedIds.size > 0;
-      addToQueueBtn.disabled = !(hasFormat && hasSelection);
-      downloadNowBtn.disabled = !(hasFormat && hasSelection);
+      const modeContainer = state.mediaMode === 'audio' ? 'audio' : plContainer;
+      const totals = plTotalSizeForSelected(state.downloadsPlaylistSelectedIds, plCeilingHeight, modeContainer);
+      const overSpace = plFreeDiskInfo.free_bytes != null && totals.totalBytes > plFreeDiskInfo.free_bytes;
+      addToQueueBtn.disabled = !(hasFormat && hasSelection && !overSpace);
+      downloadNowBtn.disabled = !(hasFormat && hasSelection && !overSpace);
     } else {
       addToQueueBtn.disabled = !(state.inspectedMedia && hasFormat);
       downloadNowBtn.disabled = !(state.inspectedMedia && hasFormat);
@@ -141,13 +301,34 @@ export function initDownloadsModule({ showToast }) {
     }
     state.selectedFormatId = modeSel.id;
 
+    const chosenAudio = mode === 'video' ? getChosenAudioFormat(media) : null;
+    const extraAudioSize = chosenAudio?.estimated_size ? Number(chosenAudio.estimated_size) : 0;
+
     tilesContainer.innerHTML = '';
     for (const fmt of activeFormats) {
       const tile = document.createElement('button');
       tile.type = 'button';
       tile.className = `quality-tile ${fmt.format_id === modeSel.id ? 'selected' : ''}`;
-      const sizeText = fmt.estimated_size ? formatBytes(fmt.estimated_size) : 'Size unknown';
-      const fpsText = fmt.fps ? ` · ${fmt.fps}fps` : '';
+      let sizeText = 'Size unknown';
+      let fpsText = fmt.fps ? ` · ${fmt.fps}fps` : '';
+      if (state.downloadsPlaylist) {
+        fpsText = '';
+        const hMatch = String(fmt.quality_label || '').match(/(\d{3,4})p/);
+        const h = hMatch ? Number(hMatch[1]) : 2160;
+        const c = state.mediaMode === 'audio' ? 'audio' : (fmt.ext || 'mp4').toLowerCase();
+        const totals = plTotalSizeForSelected(state.downloadsPlaylistSelectedIds, h, c);
+        if (state.downloadsPlaylistSelectedIds.size === 0) {
+          sizeText = '0 selected';
+        } else if (totals.totalBytes > 0) {
+          const extra = totals.loadingCount > 0 ? ` + ${totals.loadingCount} loading` : (totals.pendingCount > 0 ? ' (partial)' : '');
+          sizeText = `≈ ${formatBytes(totals.totalBytes)} total${extra}`;
+        } else {
+          sizeText = totals.loadingCount > 0 ? `Loading (${totals.loadingCount})...` : 'Size pending';
+        }
+      } else {
+        const totalSize = fmt.estimated_size ? Number(fmt.estimated_size) + extraAudioSize : 0;
+        sizeText = totalSize > 0 ? formatBytes(totalSize) : 'Size unknown';
+      }
       tile.innerHTML = `
         ${fmt.is_best ? '<span class="quality-best-badge">Best</span>' : ''}
         <span class="quality-tile-label">${escapeHtml(fmt.quality_label)}${escapeHtml(fpsText)}</span>
@@ -156,6 +337,12 @@ export function initDownloadsModule({ showToast }) {
       tile.addEventListener('click', () => {
         modeSel.id = fmt.format_id;
         state.selectedFormatId = fmt.format_id;
+        if (state.downloadsPlaylist) {
+          const hMatch = String(fmt.quality_label || '').match(/(\d{3,4})p/);
+          if (hMatch) plCeilingHeight = Number(hMatch[1]);
+          plContainer = (fmt.ext || 'mp4').toLowerCase();
+          plScheduleUiUpdate();
+        }
         renderQualityTiles();
       });
       tilesContainer.appendChild(tile);
@@ -170,7 +357,28 @@ export function initDownloadsModule({ showToast }) {
   function updatePlaylistSummary() {
     const pl = state.downloadsPlaylist;
     if (!pl) return;
-    playlistSubtitleEl.textContent = `${state.downloadsPlaylistSelectedIds.size} of ${pl.items.length} selected`;
+    const count = state.downloadsPlaylistSelectedIds.size;
+    playlistSubtitleEl.textContent = `${count} of ${pl.items.length} selected`;
+    if (playlistSummaryEl) {
+      if (count === 0) {
+        playlistSummaryEl.textContent = 'Select at least one video';
+        playlistSummaryEl.classList.remove('summary-warning');
+      } else {
+        const modeContainer = state.mediaMode === 'audio' ? 'audio' : plContainer;
+        const totals = plTotalSizeForSelected(state.downloadsPlaylistSelectedIds, plCeilingHeight, modeContainer);
+        const qualLabel = state.mediaMode === 'audio' ? 'Audio' : `${plCeilingHeight}p ${plContainer.toUpperCase()}`;
+        const notCalc = totals.pendingCount + totals.loadingCount;
+        const sizePart = totals.totalBytes > 0
+          ? `≈ ${formatBytes(totals.totalBytes)}${notCalc > 0 ? ` + ${notCalc} not calculated yet` : ''}`
+          : `${notCalc} not calculated yet`;
+        const diskPart = plFreeDiskInfo.free_bytes != null
+          ? ` · ${formatBytes(plFreeDiskInfo.free_bytes)} free${plFreeDiskInfo.drive_label ? ` on ${plFreeDiskInfo.drive_label}` : ''}`
+          : '';
+        const overSpace = plFreeDiskInfo.free_bytes != null && totals.totalBytes > plFreeDiskInfo.free_bytes;
+        playlistSummaryEl.textContent = `${count} selected · ${qualLabel} · ${sizePart}${diskPart}`;
+        playlistSummaryEl.classList.toggle('summary-warning', overSpace);
+      }
+    }
     updateActionButtonsState();
   }
 
@@ -203,17 +411,24 @@ export function initDownloadsModule({ showToast }) {
         const item = items[index];
         const row = document.createElement('label');
         row.className = 'downloads-playlist-row';
+      row.dataset.videoId = item.id;
         const checked = state.downloadsPlaylistSelectedIds.has(item.id) ? 'checked' : '';
         const disabled = item.available === false ? 'disabled' : '';
         row.innerHTML = `
           <input type="checkbox" data-pl-id="${escapeHtml(item.id)}" ${checked} ${disabled} />
           <div class="downloads-playlist-row-info">
             <div class="downloads-playlist-row-title">${escapeHtml(item.title || item.id)}</div>
-            <div class="downloads-playlist-row-meta">
-              ${item.available === false ? '<span style="color:var(--danger);">Unavailable</span>' : `Duration: ${formatDuration(item.duration_seconds)}`}
-            </div>
+            <div class="downloads-playlist-row-meta"></div>
           </div>
         `;
+        const cb = row.querySelector('input');
+        const metaEl = row.querySelector('.downloads-playlist-row-meta');
+        plRowNodes.set(item.id, { row, cb, metaEl });
+        plUpdateRowMeta(item.id);
+        if (plObserver) plObserver.observe(row);
+        if (state.downloadsPlaylistSelectedIds.has(item.id)) {
+          plEnqueueLazyFetch(item.id);
+        }
         frag.appendChild(row);
       }
       playlistListEl.appendChild(frag);
@@ -380,6 +595,38 @@ export function initDownloadsModule({ showToast }) {
           const pl = await api.getPlaylistItems(url);
           if (token !== inspectRequestToken) return;
           if (pl && pl.items?.length > 0) {
+            plToken += 1;
+            plFetchQueue.length = 0;
+            plInFlightIds.clear();
+            plVideoInfo.clear();
+            plRowNodes.clear();
+            if (plObserver) plObserver.disconnect();
+            plObserver = new IntersectionObserver((entries) => {
+              for (const entry of entries) {
+                if (entry.isIntersecting) {
+                  const id = entry.target.dataset.videoId;
+                  if (id && state.downloadsPlaylistSelectedIds.has(id)) plEnqueueLazyFetch(id);
+                }
+              }
+            }, { root: playlistListEl, threshold: 0.05 });
+
+            for (const item of pl.items) {
+              const itemUrl = item.url || `https://www.youtube.com/watch?v=${item.id}`;
+              plVideoInfo.set(item.id, {
+                title: item.title || item.id,
+                duration: item.duration_seconds,
+                url: itemUrl,
+                status: item.available === false ? 'error' : 'pending',
+                formats: [],
+                error: item.available === false ? 'Unavailable' : null,
+              });
+            }
+            const sp = savePathInput.value.trim() || state.settings.default_save_path || 'C:\\';
+            api.getFreeDiskSpace(sp).then((info) => {
+              if (info) plFreeDiskInfo = info;
+              updatePlaylistSummary();
+            }).catch(() => {});
+
             state.downloadsPlaylist = pl;
             state.downloadsPlaylistSelectedIds = new Set(
               pl.items.filter((i) => i.available !== false).map((i) => i.id)
@@ -450,6 +697,10 @@ export function initDownloadsModule({ showToast }) {
       ? `${audioFmt.quality_label || audioFmt.format_id}${audioFmt.ext ? ` (${audioFmt.ext.toUpperCase()})` : ''}`
       : null;
 
+    const baseSize = fmt.estimated_size ? Number(fmt.estimated_size) : 0;
+    const audioSize = state.mediaMode === 'video' && audioFmt?.estimated_size ? Number(audioFmt.estimated_size) : 0;
+    const totalEstimatedSize = baseSize > 0 ? baseSize + audioSize : null;
+
     return {
       url: media.url,
       media_id: media.media_id || null,
@@ -460,7 +711,7 @@ export function initDownloadsModule({ showToast }) {
       format_ext: fmt.ext,
       audio_format_id: audioFmt ? audioFmt.format_id : null,
       audio_label: audioLabel,
-      estimated_size: overrideMedia ? null : (fmt.estimated_size || null),
+      estimated_size: overrideMedia ? null : totalEstimatedSize,
       subtitles_enabled: subModeSelect.value !== 'off',
       subtitle_mode: subModeSelect.value,
       subtitle_language: subLangSelect.value,
@@ -617,6 +868,59 @@ export function initDownloadsModule({ showToast }) {
     });
     updatePlaylistSummary();
   });
+
+  if (playlistEstimateBtn) {
+    playlistEstimateBtn.addEventListener('click', async () => {
+      if (plEstimatingAll || !state.downloadsPlaylist?.items?.length) return;
+      const token = plToken;
+      plEstimatingAll = true;
+      plEstimateAbort = false;
+      playlistEstimateBtn.disabled = true;
+      playlistEstimateStatusEl?.classList.remove('hidden');
+      playlistEstimateCancelBtn?.classList.remove('hidden');
+
+      const targets = Array.from(state.downloadsPlaylistSelectedIds).filter(
+        (id) => plVideoInfo.get(id)?.status === 'pending'
+      );
+      let done = 0;
+      if (playlistEstimateStatusEl) playlistEstimateStatusEl.textContent = `0 of ${targets.length}`;
+      let idx = 0;
+      async function worker() {
+        while (!plEstimateAbort && token === plToken && idx < targets.length) {
+          const id = targets[idx++];
+          const info = plVideoInfo.get(id);
+          if (!info || info.status !== 'pending') continue;
+          info.status = 'loading';
+          plScheduleUiUpdate();
+          try {
+            const res = await api.fetchVideoFormatsLazy(info.url, id);
+            if (token !== plToken) return;
+            if (res?.status === 'ready') { info.status = 'ready'; info.formats = res.formats || []; }
+            else { info.status = 'error'; info.error = res?.error || 'Unavailable'; }
+          } catch (err) {
+            if (token !== plToken) return;
+            info.status = 'error';
+            info.error = err?.message || 'Failed';
+          }
+          done += 1;
+          if (playlistEstimateStatusEl) playlistEstimateStatusEl.textContent = `${done} of ${targets.length}`;
+          plScheduleUiUpdate();
+        }
+      }
+      await Promise.all([worker(), worker(), worker()]);
+      plEstimatingAll = false;
+      playlistEstimateBtn.disabled = false;
+      playlistEstimateStatusEl?.classList.add('hidden');
+      playlistEstimateCancelBtn?.classList.add('hidden');
+      plScheduleUiUpdate();
+    });
+  }
+
+  if (playlistEstimateCancelBtn) {
+    playlistEstimateCancelBtn.addEventListener('click', () => {
+      plEstimateAbort = true;
+    });
+  }
 
   addToQueueBtn.addEventListener('click', () => submitDownload(false));
   downloadNowBtn.addEventListener('click', () => submitDownload(true));

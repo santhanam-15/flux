@@ -23,7 +23,7 @@ export const state = {
   offlineWaitingCount: 0,
   downloadsPlaylist: null,
   downloadsPlaylistSelectedIds: new Set(),
-  queueFilter: 'all', // 'all' | 'active' | 'done'
+  queueFilter: 'active', // 'active' | 'completed' | 'cancelled_failed'
   queue: [],
   playlist: null,
   playlistSelectedIds: new Set(),

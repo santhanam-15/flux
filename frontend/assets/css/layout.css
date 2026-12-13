@@ -104,6 +104,7 @@
 /* Main workspace */
 .main-content {
   overflow-y: auto;
+  overscroll-behavior: auto;
   padding: 20px 24px;
 }
 

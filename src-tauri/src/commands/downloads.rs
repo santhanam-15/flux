@@ -77,3 +77,19 @@ pub async fn remove_download(
 pub async fn clear_completed_downloads(state: State<'_, AppState>) -> Result<u64, FluxError> {
     job_store::clear_completed_jobs(&state.db)
 }
+
+#[tauri::command]
+pub async fn start_all_downloads(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<usize, FluxError> {
+    state.downloads.start_all(&app).await
+}
+
+#[tauri::command]
+pub async fn pause_all_downloads(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<usize, FluxError> {
+    state.downloads.pause_all(&app).await
+}

@@ -334,18 +334,18 @@ fn build_ffmpeg_args(
     probe: &MediaProbeInfo,
     gpu_encoder: Option<&str>,
 ) -> Vec<String> {
-    let mut args: Vec<String> = vec![
-        "-y".into(),
-        "-nostdin".into(),
-        "-i".into(),
-        input.to_string_lossy().to_string(),
-    ];
-
     let preset_norm = req.preset.trim().to_lowercase();
     let wants_original =
         preset_norm.is_empty() || preset_norm == "original" || preset_norm == "stream_copy";
+    let will_stream_copy = wants_original && is_stream_copy_compatible(probe, out_ext);
 
-    if wants_original && is_stream_copy_compatible(probe, out_ext) {
+    let mut args: Vec<String> = vec!["-y".into(), "-nostdin".into()];
+    if gpu_encoder.is_some() && !will_stream_copy && !is_audio_only(out_ext) && out_ext != "gif" {
+        args.extend(["-hwaccel".into(), "auto".into()]);
+    }
+    args.extend(["-i".into(), input.to_string_lossy().to_string()]);
+
+    if will_stream_copy {
         if is_audio_only(out_ext) {
             args.extend(["-vn".into(), "-c:a".into(), "copy".into()]);
         } else {
